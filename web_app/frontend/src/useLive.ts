@@ -3,11 +3,15 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { ApiEvent, Device, LiveMessage } from "./types";
 
 /** Liga ao WebSocket do back-end e mantém a cache do React Query atualizada. */
-export function useLive(): boolean {
+export function useLive(enabled: boolean): boolean {
   const qc = useQueryClient();
   const [connected, setConnected] = useState(false);
 
   useEffect(() => {
+    if (!enabled) {
+      setConnected(false);
+      return;
+    }
     let ws: WebSocket | null = null;
     let timer: number | undefined;
     let attempt = 0;
@@ -39,8 +43,9 @@ export function useLive(): boolean {
         }
       };
 
-      ws.onclose = () => {
+      ws.onclose = (event) => {
         setConnected(false);
+        if (event.code === 1008) window.dispatchEvent(new Event("auth-expired"));
         if (!closed) timer = window.setTimeout(open, Math.min(1000 * 2 ** attempt++, 15000));
       };
     };
@@ -51,7 +56,7 @@ export function useLive(): boolean {
       window.clearTimeout(timer);
       ws?.close();
     };
-  }, [qc]);
+  }, [qc, enabled]);
 
   return connected;
 }

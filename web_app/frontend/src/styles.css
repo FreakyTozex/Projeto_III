@@ -29,6 +29,16 @@ p { margin: 0.2rem 0; }
 
 /* ---------- estrutura ---------- */
 .app { display: grid; grid-template-columns: 230px 1fr; min-height: 100vh; }
+.login-shell { min-height: 100vh; max-width: none; display: grid; place-items: center; padding: 1.5rem; }
+.login-card { width: min(100%, 410px); padding: 1.6rem; }
+.login-card h1 { margin-top: 1.6rem; font-size: 1.5rem; }
+.login-brand { display: flex; align-items: center; gap: 0.65rem; font-weight: 700; }
+.login-form { display: grid; gap: 1rem; margin-top: 1.3rem; }
+.login-form label { display: grid; gap: 0.35rem; font-size: 0.88rem; font-weight: 600; }
+.login-form input { width: 100%; min-width: 0; }
+.role-label { margin: 0; padding: 0.55rem 0.7rem; color: #a9b6bd; font-size: 0.9rem; }
+.logout { margin-top: auto; justify-content: flex-start; background: transparent; border-color: #53636b; color: #e4eaed; }
+.logout:hover { background: var(--steel-2); }
 .sidebar {
   position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 1.75rem;
   padding: 1.4rem 1rem; background: var(--steel); color: #e4eaed;
@@ -142,6 +152,7 @@ input { font: inherit; padding: 0.4rem 0.6rem; border: 1px solid var(--line); bo
   .sidebar nav { display: flex; gap: 0.25rem; }
   .nav { width: auto; border-left: 0; border-radius: 8px; }
   .live { margin: 0 0 0 auto; }
+  .logout { margin-top: 0; }
   main { padding: 1.1rem 1rem 2rem; }
 }
 @media (max-width: 560px) {

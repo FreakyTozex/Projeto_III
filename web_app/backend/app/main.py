@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
 from .config import settings
+from .auth import COOKIE_NAME, user_from_token
 from .db import Base, engine
 from .mqtt import mqtt_service
 from .routes import router
@@ -54,6 +55,10 @@ app.include_router(router)
 
 @app.websocket("/ws")
 async def websocket_endpoint(ws: WebSocket):
+    user = user_from_token(ws.cookies.get(COOKIE_NAME))
+    if user is None:
+        await ws.close(code=1008)
+        return
     await manager.connect(ws)
     try:
         while True:

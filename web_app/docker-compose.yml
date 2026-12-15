@@ -23,6 +23,13 @@ services:
       MQTT_HOST: mosquitto
       MQTT_USER: ${MQTT_USER:-}
       MQTT_PASSWORD: ${MQTT_PASSWORD:-}
+      AUTH_SECRET_KEY: ${AUTH_SECRET_KEY:-}
+      AUTH_ADMIN_USERNAME: ${AUTH_ADMIN_USERNAME:-admin}
+      AUTH_ADMIN_PASSWORD: ${AUTH_ADMIN_PASSWORD:-}
+      AUTH_USER_USERNAME: ${AUTH_USER_USERNAME:-user}
+      AUTH_USER_PASSWORD: ${AUTH_USER_PASSWORD:-}
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
+      AUTH_SESSION_SECONDS: ${AUTH_SESSION_SECONDS:-28800}
     depends_on:
       mosquitto: { condition: service_started }
       db: { condition: service_healthy }

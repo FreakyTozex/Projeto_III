@@ -1,4 +1,10 @@
 export type EventKind = "access" | "command";
+export type UserRole = "admin" | "user";
+
+export interface AuthUser {
+  username: string;
+  role: UserRole;
+}
 
 export interface ApiEvent {
   id: number;
