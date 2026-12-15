@@ -3,7 +3,6 @@ import { CreditCard, LayoutDashboard, Vault } from "lucide-react";
 import { useLive } from "./useLive";
 import KpiBand from "./components/KpiBand";
 import DevicePanel from "./components/DevicePanel";
-import DailyChart from "./components/DailyChart";
 import EventFeed from "./components/EventFeed";
 import CardsPage from "./components/CardsPage";
 
@@ -44,10 +43,7 @@ export default function App() {
           <>
             <KpiBand />
             <div className="layout">
-              <div className="stack">
-                <EventFeed />
-                <DailyChart />
-              </div>
+              <EventFeed />
               <DevicePanel />
             </div>
           </>

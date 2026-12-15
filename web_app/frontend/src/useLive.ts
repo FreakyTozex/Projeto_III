@@ -29,7 +29,7 @@ export function useLive(): boolean {
           qc.setQueryData<ApiEvent[]>(["events"], (prev = []) =>
             [live.data, ...prev.filter((e) => e.event_id !== live.data.event_id)].slice(0, 100),
           );
-          if (live.data.kind === "transaction") qc.invalidateQueries({ queryKey: ["stats"] });
+          if (live.data.kind === "access") qc.invalidateQueries({ queryKey: ["stats"] });
         } else {
           qc.setQueryData<Device[]>(["devices"], (prev = []) =>
             [...prev.filter((d) => d.device_id !== live.data.device_id), live.data].sort((a, b) =>

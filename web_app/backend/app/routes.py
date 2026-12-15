@@ -1,8 +1,9 @@
-from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
+from typing import Literal
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,18 +11,20 @@ from .db import get_session
 from .models import Card, Device, Event
 from .mqtt import mqtt_service
 from .schemas import CardIn, CardOut, Command, DailyStat, DeviceOut, EventOut
+from .ws import manager
 
 router = APIRouter(prefix="/api")
 
 
 @router.get("/events", response_model=list[EventOut])
 async def list_events(
-    kind: str | None = None,
+    kind: Literal["access", "command"] | None = None,
     device_id: str | None = None,
     limit: int = Query(100, le=500),
     session: AsyncSession = Depends(get_session),
 ):
-    q = select(Event).order_by(Event.ts.desc()).limit(limit)
+    # só os tipos que o sistema usa hoje (ignora registos antigos de versões anteriores)
+    q = select(Event).where(Event.kind.in_(["access", "command"])).order_by(Event.ts.desc()).limit(limit)
     if kind:
         q = q.where(Event.kind == kind)
     if device_id:
@@ -35,39 +38,64 @@ async def list_devices(session: AsyncSession = Depends(get_session)):
 
 
 @router.post("/devices/{device_id}/cmd", status_code=202)
-async def send_command(device_id: str, cmd: Command):
+async def send_command(device_id: str, cmd: Command, session: AsyncSession = Depends(get_session)):
+    device = await session.get(Device, device_id)
+    if device is None:
+        raise HTTPException(404, "Caixa desconhecida")
+    if not device.online:
+        raise HTTPException(409, "A caixa está offline")
     try:
         await mqtt_service.publish(f"atm/{device_id}/cmd", {"action": cmd.action})
     except RuntimeError as exc:
         raise HTTPException(503, str(exc))
+
+    # auditoria do comando (user_id fica por preencher até haver autenticação)
+    event = Event(
+        event_id=str(uuid4()),
+        device_id=device_id,
+        kind="command",
+        ts=datetime.now(timezone.utc),
+        success=True,
+        action=cmd.action,
+    )
+    if cmd.action == "lock":
+        device.locked = True
+    elif cmd.action == "unlock":
+        device.locked = False
+    # "open" aciona o trinco por 3 s sem alterar o estado de bloqueio.
+    session.add(event)
+    await session.commit()
+    await session.refresh(event)
+    await session.refresh(device)
+    await manager.broadcast({"type": "event", "data": EventOut.model_validate(event).model_dump(mode="json")})
+    await manager.broadcast({"type": "status", "data": DeviceOut.model_validate(device).model_dump(mode="json")})
     return {"sent": cmd.action}
 
 
 @router.get("/stats/daily", response_model=list[DailyStat])
-async def daily_stats(days: int = Query(14, le=90), session: AsyncSession = Depends(get_session)):
-    since = datetime.now(timezone.utc) - timedelta(days=days)
+async def daily_stats(days: int = Query(14, ge=1, le=90), session: AsyncSession = Depends(get_session)):
+    today = datetime.now(timezone.utc).date()
+    first = today - timedelta(days=days - 1)
+    since = datetime(first.year, first.month, first.day, tzinfo=timezone.utc)
+    not_locked = or_(Event.reason.is_(None), Event.reason != "locked")
     day = func.date_trunc("day", Event.ts)
     q = (
         select(
             day.label("day"),
-            Event.tx_type,
-            func.count().label("n"),
-            func.coalesce(func.sum(Event.est_notes), 0).label("notes"),
+            func.count().filter(Event.success.is_(True)).label("opened"),
+            func.count().filter(Event.success.is_(False), not_locked).label("denied"),
+            func.count().filter(Event.reason == "locked").label("lockouts"),
         )
-        .where(Event.kind == "transaction", Event.ts >= since)
-        .group_by(day, Event.tx_type)
-        .order_by(day)
+        .where(Event.kind == "access", Event.ts >= since)
+        .group_by(day)
     )
-    acc: dict[date, dict[str, int]] = defaultdict(
-        lambda: {"deposits": 0, "withdrawals": 0, "notes_in": 0, "notes_out": 0}
-    )
-    for d, tx_type, n, notes in (await session.execute(q)).all():
-        bucket = acc[d.date()]
-        if tx_type == "deposit":
-            bucket["deposits"], bucket["notes_in"] = n, int(notes)
-        else:
-            bucket["withdrawals"], bucket["notes_out"] = n, int(notes)
-    return [DailyStat(day=d, **v) for d, v in sorted(acc.items())]
+    stats: dict[date, DailyStat] = {
+        first + timedelta(days=i): DailyStat(day=first + timedelta(days=i), opened=0, denied=0, lockouts=0)
+        for i in range(days)  # dias sem eventos aparecem a zero
+    }
+    for d, opened, denied, lockouts in (await session.execute(q)).all():
+        stats[d.date()] = DailyStat(day=d.date(), opened=opened, denied=denied, lockouts=lockouts)
+    return [stats[k] for k in sorted(stats)]
 
 
 @router.get("/cards", response_model=list[CardOut])

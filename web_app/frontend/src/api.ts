@@ -16,7 +16,7 @@ export const api = {
   events: () => request<ApiEvent[]>("/events?limit=100"),
   devices: () => request<Device[]>("/devices"),
   daily: () => request<DailyStat[]>("/stats/daily?days=14"),
-  command: (id: string, action: "lock" | "unlock") =>
+  command: (id: string, action: "lock" | "unlock" | "open") =>
     request(`/devices/${encodeURIComponent(id)}/cmd`, {
       method: "POST",
       body: JSON.stringify({ action }),

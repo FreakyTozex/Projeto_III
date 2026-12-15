@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
 
 from .config import settings
 from .db import Base, engine
@@ -13,6 +14,12 @@ from .ws import manager
 
 logging.basicConfig(level=logging.INFO)
 
+# Migrações simples e idempotentes (até haver Alembic). create_all não altera tabelas existentes.
+MIGRATIONS = [
+    "ALTER TABLE devices ADD COLUMN IF NOT EXISTS locked BOOLEAN NOT NULL DEFAULT FALSE",
+    "ALTER TABLE events ADD COLUMN IF NOT EXISTS action VARCHAR(16)",
+]
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -20,6 +27,8 @@ async def lifespan(app: FastAPI):
         try:
             async with engine.begin() as conn:
                 await conn.run_sync(Base.metadata.create_all)  # trocar por Alembic mais tarde
+                for stmt in MIGRATIONS:
+                    await conn.execute(text(stmt))
             break
         except OSError as exc:  # ConnectionRefusedError é subclasse de OSError
             logging.warning("BD indisponível (%s), tentativa %d/20", exc, attempt)

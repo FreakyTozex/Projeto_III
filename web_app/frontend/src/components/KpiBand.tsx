@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowDownToLine, ArrowUpFromLine, ShieldAlert, Vault, type LucideIcon } from "lucide-react";
+import { KeyRound, Lock, ShieldX, Vault, type LucideIcon } from "lucide-react";
 import { api } from "../api";
 
 const fmt = (n: number) => n.toLocaleString("pt-PT");
@@ -14,25 +14,24 @@ interface Kpi {
 
 export default function KpiBand() {
   const { data: devices = [] } = useQuery({ queryKey: ["devices"], queryFn: api.devices });
-  const { data: events = [] } = useQuery({ queryKey: ["events"], queryFn: api.events });
   const { data: stats = [] } = useQuery({ queryKey: ["stats"], queryFn: api.daily });
 
   const today = stats.find((s) => s.day === new Date().toISOString().slice(0, 10));
-  const notesIn = today?.notes_in ?? 0;
-  const notesOut = today?.notes_out ?? 0;
-  const net = notesIn - notesOut;
-  const alerts = events.filter(
-    (e) =>
-      new Date(e.ts).toDateString() === new Date().toDateString() &&
-      (e.kind === "tamper" || (e.kind === "access" && e.success === false)),
-  ).length;
   const online = devices.filter((d) => d.online).length;
+  const locked = devices.filter((d) => d.locked).length;
+  const lockouts = today?.lockouts ?? 0;
 
   const items: Kpi[] = [
-    { label: "Caixas online", value: `${online}/${devices.length}`, hint: online === devices.length && devices.length > 0 ? "Todas ligadas" : "Verificar ligação", icon: Vault, tone: "steel" },
-    { label: "Notas depositadas hoje", value: fmt(notesIn), hint: `${today?.deposits ?? 0} depósitos`, icon: ArrowDownToLine, tone: "in" },
-    { label: "Notas levantadas hoje", value: fmt(notesOut), hint: `Saldo do dia ${net >= 0 ? "+" : "−"}${fmt(Math.abs(net))}`, icon: ArrowUpFromLine, tone: "out" },
-    { label: "Alertas hoje", value: fmt(alerts), hint: alerts ? "Violações e acessos recusados" : "Sem ocorrências", icon: ShieldAlert, tone: alerts ? "alert" : "steel" },
+    {
+      label: "Caixas online",
+      value: `${online}/${devices.length}`,
+      hint: locked ? `${locked} bloqueada${locked > 1 ? "s" : ""}` : online === devices.length && devices.length > 0 ? "Todas ligadas" : "Verificar ligação",
+      icon: Vault,
+      tone: locked ? "alert" : "steel",
+    },
+    { label: "Acessos autorizados hoje", value: fmt(today?.opened ?? 0), hint: "PIN ou cartão válido", icon: KeyRound, tone: "in" },
+    { label: "Acessos recusados hoje", value: fmt(today?.denied ?? 0), hint: "PIN ou cartão inválido", icon: ShieldX, tone: "out" },
+    { label: "Bloqueios hoje", value: fmt(lockouts), hint: lockouts ? "Após 3 tentativas falhadas" : "Sem ocorrências", icon: Lock, tone: lockouts ? "alert" : "steel" },
   ];
 
   return (
