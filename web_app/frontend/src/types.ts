@@ -1,4 +1,4 @@
-export type EventKind = "access" | "transaction" | "tamper";
+export type EventKind = "access" | "command";
 
 export interface ApiEvent {
   id: number;
@@ -9,25 +9,22 @@ export interface ApiEvent {
   user_id: string | null;
   success: boolean | null;
   reason: string | null;
-  tx_type: "deposit" | "withdrawal" | null;
-  weight_delta_g: number | null;
-  est_notes: number | null;
-  intensity: number | null;
+  action: "lock" | "unlock" | "open" | null;
 }
 
 export interface Device {
   device_id: string;
   online: boolean;
   door_open: boolean;
+  locked: boolean;
   last_seen: string | null;
 }
 
 export interface DailyStat {
   day: string;
-  deposits: number;
-  withdrawals: number;
-  notes_in: number;
-  notes_out: number;
+  opened: number;
+  denied: number;
+  lockouts: number;
 }
 
 export interface Card {

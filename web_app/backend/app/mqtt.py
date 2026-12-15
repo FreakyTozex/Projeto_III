@@ -1,49 +1,33 @@
 import asyncio
 import json
 import logging
+import re
 from datetime import datetime, timezone
 
 import aiomqtt
-from pydantic import BaseModel, ValidationError
+from pydantic import ValidationError
 from sqlalchemy.dialects.postgresql import insert
 
 from .config import settings
 from .db import SessionLocal
 from .models import Device, Event
-from .schemas import (
-    AccessEvent,
-    DeviceOut,
-    EventOut,
-    StatusPayload,
-    TamperEvent,
-    TransactionEvent,
-)
+from .schemas import AccessEvent, DeviceOut, EventOut, StatusPayload
 from .ws import manager
 
 log = logging.getLogger("mqtt")
-
-EVENT_MODELS: dict[str, type[BaseModel]] = {
-    "access": AccessEvent,
-    "transaction": TransactionEvent,
-    "tamper": TamperEvent,
-}
+DEVICE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
-async def handle_event(device_id: str, kind: str, data: dict) -> None:
-    model = EVENT_MODELS[kind].model_validate(data)
-    tx_type = getattr(model, "type", None)
+async def handle_access(device_id: str, data: dict) -> None:
+    ev = AccessEvent.model_validate(data)
     row = {
-        "event_id": model.event_id,
+        "event_id": ev.event_id,
         "device_id": device_id,
-        "kind": kind,
-        "ts": model.ts,
-        "user_id": getattr(model, "user_id", None),
-        "success": getattr(model, "success", None),
-        "reason": getattr(model, "reason", None),
-        "tx_type": tx_type.value if tx_type else None,
-        "weight_delta_g": getattr(model, "weight_delta_g", None),
-        "est_notes": getattr(model, "est_notes", None),
-        "intensity": getattr(model, "intensity", None),
+        "kind": "access",
+        "ts": ev.ts,
+        "user_id": ev.user_id,
+        "success": ev.success,
+        "reason": None if ev.success else ev.reason,
     }
     async with SessionLocal() as session:
         stmt = (
@@ -69,6 +53,8 @@ async def handle_status(device_id: str, data: dict) -> None:
         "door_open": status.door_open,
         "last_seen": datetime.now(timezone.utc),
     }
+    if status.locked is not None:  # só sobrescreve se o firmware o enviar
+        values["locked"] = status.locked
     async with SessionLocal() as session:
         stmt = insert(Device).values(**values)
         stmt = stmt.on_conflict_do_update(index_elements=["device_id"], set_=values).returning(Device)
@@ -80,17 +66,19 @@ async def handle_status(device_id: str, data: dict) -> None:
 
 
 async def handle_message(topic: str, payload: bytes) -> None:
-    # atm/{device_id}/events/{kind}  |  atm/{device_id}/status
+    # atm/{device_id}/events/access  |  atm/{device_id}/status
     parts = topic.split("/")
-    if len(parts) < 3 or parts[0] != "atm":
+    if len(parts) < 3 or parts[0] != "atm" or not DEVICE_ID_RE.match(parts[1]):
         return
     device_id = parts[1]
     try:
         data = json.loads(payload)
-        if parts[2] == "status":
+        if parts[2] == "status" and len(parts) == 3:
             await handle_status(device_id, data)
-        elif parts[2] == "events" and len(parts) == 4 and parts[3] in EVENT_MODELS:
-            await handle_event(device_id, parts[3], data)
+        elif parts[2] == "events" and len(parts) == 4 and parts[3] == "access":
+            await handle_access(device_id, data)
+        else:
+            log.debug("Tópico ignorado: %s", topic)
     except (json.JSONDecodeError, ValidationError) as exc:
         log.warning("Payload inválido em %s: %s", topic, exc)
 
@@ -112,7 +100,7 @@ class MqttService:
                     clean_session=False,  # o broker guarda eventos QoS 1 enquanto estivermos em baixo
                 ) as client:
                     self._client = client
-                    await client.subscribe("atm/+/events/+", qos=1)
+                    await client.subscribe("atm/+/events/access", qos=1)
                     await client.subscribe("atm/+/status", qos=1)
                     log.info("Ligado ao broker MQTT")
                     async for message in client.messages:

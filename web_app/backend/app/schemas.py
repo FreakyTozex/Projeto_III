@@ -1,42 +1,23 @@
 from datetime import date, datetime
-from enum import Enum
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 # ---------- Payloads recebidos do ESP32 ----------
-class TxType(str, Enum):
-    deposit = "deposit"
-    withdrawal = "withdrawal"
-
-
-class TransactionEvent(BaseModel):
-    event_id: str
-    ts: datetime
-    user_id: str
-    type: TxType
-    weight_delta_g: float
-    est_notes: int | None = None
-
-
 class AccessEvent(BaseModel):
-    event_id: str
+    event_id: str = Field(min_length=8, max_length=64)
     ts: datetime
-    user_id: str | None = None
+    user_id: str | None = Field(default=None, max_length=64)  # nome; null se desconhecido
     success: bool
-    reason: str | None = None  # wrong_pin | unknown_card | locked
-
-
-class TamperEvent(BaseModel):
-    event_id: str
-    ts: datetime
-    intensity: float
+    # Só quando success=false: wrong_pin | unknown_card | revoked | locked
+    reason: str | None = Field(default=None, max_length=32)
 
 
 class StatusPayload(BaseModel):
     online: bool
-    door_open: bool = False
+    door_open: bool = False  # sem sensor de porta: significa "trinco liberado"
+    locked: bool | None = None  # opcional; se o firmware não enviar, mantém-se o último valor
 
 
 # ---------- Respostas da API ----------
@@ -46,15 +27,12 @@ class EventOut(BaseModel):
     id: int
     event_id: str
     device_id: str
-    kind: str
+    kind: str  # access | command
     ts: datetime
     user_id: str | None
     success: bool | None
     reason: str | None
-    tx_type: str | None
-    weight_delta_g: float | None
-    est_notes: int | None
-    intensity: float | None
+    action: str | None  # lock | unlock (só em kind=command)
 
 
 class DeviceOut(BaseModel):
@@ -63,15 +41,15 @@ class DeviceOut(BaseModel):
     device_id: str
     online: bool
     door_open: bool
+    locked: bool
     last_seen: datetime | None
 
 
 class DailyStat(BaseModel):
     day: date
-    deposits: int
-    withdrawals: int
-    notes_in: int
-    notes_out: int
+    opened: int  # aberturas autorizadas
+    denied: int  # acessos recusados (sem contar bloqueios)
+    lockouts: int  # bloqueios por tentativas falhadas
 
 
 class CardIn(BaseModel):
@@ -87,4 +65,4 @@ class CardOut(CardIn):
 
 
 class Command(BaseModel):
-    action: Literal["lock", "unlock"]
+    action: Literal["lock", "unlock", "open"]

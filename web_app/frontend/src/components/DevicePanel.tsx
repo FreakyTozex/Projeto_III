@@ -1,12 +1,12 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Lock, LockOpen } from "lucide-react";
+import { DoorOpen, Lock, LockOpen } from "lucide-react";
 import { api } from "../api";
 
-/** Mostrador do cofre: a roda gira quando a gaveta abre. */
+/** Mostrador do trinco; indica quando o trinco está liberado. */
 function Dial({ open, online }: { open: boolean; online: boolean }) {
   return (
     <svg viewBox="0 0 120 120" className={`dial${open ? " open" : ""}${online ? "" : " off"}`} role="img"
-      aria-label={open ? "Gaveta aberta" : "Gaveta fechada"}>
+      aria-label={open ? "Trinco aberto" : "Trinco fechado"}>
       <circle className="dial-ticks" cx="60" cy="60" r="54" />
       <circle className="dial-face" cx="60" cy="60" r="42" />
       <g className="dial-handle">
@@ -21,7 +21,7 @@ function Dial({ open, online }: { open: boolean; online: boolean }) {
 
 export default function DevicePanel() {
   const { data: devices = [], isLoading } = useQuery({ queryKey: ["devices"], queryFn: api.devices });
-  const cmd = useMutation({ mutationFn: (v: { id: string; action: "lock" | "unlock" }) => api.command(v.id, v.action) });
+  const cmd = useMutation({ mutationFn: (v: { id: string; action: "lock" | "unlock" | "open" }) => api.command(v.id, v.action) });
 
   return (
     <section className="panel" aria-labelledby="devices-title">
@@ -37,9 +37,13 @@ export default function DevicePanel() {
             <div className="device-info">
               <strong>{d.device_id}</strong>
               <span className={`pill ${d.online ? "ok" : "off"}`}>{d.online ? "Online" : "Offline"}</span>
-              <p className={d.door_open ? "door open" : "door"}>{d.door_open ? "Gaveta aberta" : "Gaveta fechada"}</p>
+              {d.locked && <span className="pill alert">Bloqueada</span>}
+              <p className={d.door_open ? "door open" : "door"}>{d.door_open ? "Trinco aberto" : "Trinco fechado"}</p>
               {d.last_seen && <p className="muted small">Último sinal às {new Date(d.last_seen).toLocaleTimeString("pt-PT")}</p>}
               <div className="row">
+                <button disabled={!d.online || cmd.isPending} onClick={() => cmd.mutate({ id: d.device_id, action: "open" })}>
+                  <DoorOpen size={15} aria-hidden /> Abrir trinco (3 s)
+                </button>
                 <button disabled={!d.online || cmd.isPending} onClick={() => cmd.mutate({ id: d.device_id, action: "lock" })}>
                   <Lock size={15} aria-hidden /> Bloquear
                 </button>

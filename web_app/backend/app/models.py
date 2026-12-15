@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Float, Integer, String
+from sqlalchemy import Boolean, DateTime, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .db import Base
@@ -14,15 +14,12 @@ class Event(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     event_id: Mapped[str] = mapped_column(String(64), unique=True)  # dedupe
     device_id: Mapped[str] = mapped_column(String(64), index=True)
-    kind: Mapped[str] = mapped_column(String(16), index=True)  # access | transaction | tamper
+    kind: Mapped[str] = mapped_column(String(16), index=True)  # access | command
     ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     user_id: Mapped[str | None] = mapped_column(String(64))
     success: Mapped[bool | None] = mapped_column(Boolean)
-    reason: Mapped[str | None] = mapped_column(String(64))
-    tx_type: Mapped[str | None] = mapped_column(String(16))
-    weight_delta_g: Mapped[float | None] = mapped_column(Float)
-    est_notes: Mapped[int | None] = mapped_column(Integer)
-    intensity: Mapped[float | None] = mapped_column(Float)
+    reason: Mapped[str | None] = mapped_column(String(32))
+    action: Mapped[str | None] = mapped_column(String(16))  # lock | unlock | open
 
 
 class Device(Base):
@@ -31,6 +28,7 @@ class Device(Base):
     device_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     online: Mapped[bool] = mapped_column(Boolean, default=False)
     door_open: Mapped[bool] = mapped_column(Boolean, default=False)
+    locked: Mapped[bool] = mapped_column(Boolean, default=False)
     last_seen: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 

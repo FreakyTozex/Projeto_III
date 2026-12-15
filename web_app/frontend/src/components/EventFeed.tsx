@@ -1,24 +1,24 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowDownToLine, ArrowUpFromLine, KeyRound, ShieldAlert, ShieldX, type LucideIcon } from "lucide-react";
+import { KeyRound, Lock, LockOpen, ShieldAlert, ShieldX, type LucideIcon } from "lucide-react";
 import { api } from "../api";
 import type { ApiEvent } from "../types";
 
 const REASONS: Record<string, string> = {
   wrong_pin: "PIN errado",
   unknown_card: "Cartão desconhecido",
-  locked: "Caixa bloqueada",
+  revoked: "Utilizador revogado",
 };
 
-type Filter = "all" | "transaction" | "access" | "alert";
+type Filter = "all" | "access" | "alert" | "command";
 const FILTERS: { id: Filter; label: string }[] = [
   { id: "all", label: "Tudo" },
-  { id: "transaction", label: "Transações" },
   { id: "access", label: "Acessos" },
   { id: "alert", label: "Alertas" },
+  { id: "command", label: "Comandos" },
 ];
 
-const isAlert = (e: ApiEvent) => e.kind === "tamper" || (e.kind === "access" && e.success === false);
+const isAlert = (e: ApiEvent) => e.kind === "access" && e.success === false;
 
 function ago(iso: string): string {
   const s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
@@ -29,26 +29,21 @@ function ago(iso: string): string {
   return h < 24 ? `há ${h} h` : new Date(iso).toLocaleDateString("pt-PT");
 }
 
-function describe(e: ApiEvent): { tone: string; Icon: LucideIcon; title: string; detail: string; amount?: string } {
-  switch (e.kind) {
-    case "transaction": {
-      const grams = Math.abs(e.weight_delta_g ?? 0).toLocaleString("pt-PT", { maximumFractionDigits: 1 });
-      const dep = e.tx_type === "deposit";
-      return {
-        tone: dep ? "in" : "out",
-        Icon: dep ? ArrowDownToLine : ArrowUpFromLine,
-        title: dep ? "Depósito" : "Levantamento",
-        detail: `${e.user_id} · ${grams} g`,
-        amount: e.est_notes != null ? `${dep ? "+" : "−"}${e.est_notes} notas` : undefined,
-      };
+function describe(e: ApiEvent): { tone: string; Icon: LucideIcon; title: string; detail: string } {
+  if (e.kind === "command") {
+    if (e.action === "open") {
+      return { tone: "in", Icon: KeyRound, title: "Pedido de abertura remota", detail: "Comando publicado no broker MQTT" };
     }
-    case "access":
-      return e.success
-        ? { tone: "ok", Icon: KeyRound, title: "Acesso autorizado", detail: e.user_id ?? "Utilizador" }
-        : { tone: "alert", Icon: ShieldX, title: "Acesso recusado", detail: REASONS[e.reason ?? ""] ?? e.reason ?? "Motivo desconhecido" };
-    case "tamper":
-      return { tone: "alert strong", Icon: ShieldAlert, title: "Possível violação", detail: `Intensidade ${e.intensity}` };
+    return e.action === "lock"
+      ? { tone: "out", Icon: Lock, title: "Bloqueio remoto", detail: "Pedido pelo painel" }
+      : { tone: "ok", Icon: LockOpen, title: "Desbloqueio remoto", detail: "Pedido pelo painel" };
   }
+  if (e.success) return { tone: "in", Icon: KeyRound, title: "Acesso autorizado", detail: e.user_id ?? "Utilizador" };
+  if (e.reason === "locked") {
+    return { tone: "alert strong", Icon: ShieldAlert, title: "Bloqueio por tentativas", detail: "A caixa foi bloqueada após 3 falhas" };
+  }
+  const reason = REASONS[e.reason ?? ""] ?? e.reason ?? "Motivo desconhecido";
+  return { tone: "alert", Icon: ShieldX, title: "Acesso recusado", detail: e.user_id ? `${e.user_id} · ${reason}` : reason };
 }
 
 export default function EventFeed() {
@@ -79,7 +74,7 @@ export default function EventFeed() {
       {!isLoading && !isError && shown.length === 0 && <p className="muted">Sem registos para este filtro. Os novos eventos aparecem aqui em direto.</p>}
       <ol className="ledger" aria-live="polite">
         {shown.map((e) => {
-          const { tone, Icon, title, detail, amount } = describe(e);
+          const { tone, Icon, title, detail } = describe(e);
           return (
             <li key={e.event_id} className={`entry ${tone}`}>
               <span className="entry-icon"><Icon size={18} aria-hidden /></span>
@@ -87,7 +82,6 @@ export default function EventFeed() {
                 <strong>{title}</strong>
                 <span className="muted">{detail}</span>
               </div>
-              <span className="entry-amount">{amount}</span>
               <time className="entry-time" dateTime={e.ts} title={new Date(e.ts).toLocaleString("pt-PT")}>
                 {ago(e.ts)}<span className="muted small"> · {e.device_id}</span>
               </time>
