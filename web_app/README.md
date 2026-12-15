@@ -154,16 +154,32 @@ O Nginx expõe a API sob `/api` e a documentação automática do FastAPI em `/d
 
 | Endpoint | Utilização |
 |---|---|
+| `POST /api/auth/login` | Valida credenciais e cria uma sessão em cookie HttpOnly. |
+| `GET /api/auth/me` | Devolve o utilizador e o perfil da sessão atual. |
+| `POST /api/auth/logout` | Termina a sessão no browser. |
 | `GET /api/events?limit=100` | Lista eventos de acesso e comandos. |
 | `GET /api/devices` | Lista estado e última comunicação dos dispositivos. |
 | `GET /api/stats/daily?days=14` | Calcula acessos autorizados, recusas e bloqueios por dia. |
-| `POST /api/devices/{id}/cmd` | Publica um comando `open`, `lock` ou `unlock`. |
-| `GET /api/cards` | Lista cartões registados no servidor. |
-| `POST /api/cards` | Regista um nome e um hash de UID. |
-| `DELETE /api/cards/{id}` | Remove um cartão do servidor. |
+| `POST /api/devices/{id}/cmd` | Publica `open` para ambos os perfis; `lock` e `unlock` só para `admin`. |
+| `GET /api/cards` | Lista cartões registados no servidor (só `admin`). |
+| `POST /api/cards` | Regista um nome e um hash de UID (só `admin`). |
+| `DELETE /api/cards/{id}` | Remove um cartão do servidor (só `admin`). |
 | `WS /ws` | Entrega eventos e estados atualizados ao painel. |
 
 Na página de cartões, o browser calcula SHA-256 do UID normalizado (hexadecimal maiúsculo, sem separadores) antes de enviar o registo. O UID em claro não é enviado para o servidor. Esta lista ainda não é sincronizada com a tabela local do firmware.
+
+### Autenticação e perfis
+
+Existem dois perfis configurados no `.env`, sem criação pública de contas:
+
+| Perfil | Permissões na aplicação |
+|---|---|
+| `admin` | Consulta o painel e o histórico, gere cartões e pode enviar `open`, `lock` e `unlock`. |
+| `user` | Consulta o painel, histórico e estatísticas, e pode enviar `open`. Não acede à página nem aos endpoints de cartões, nem pode enviar `lock` ou `unlock`. |
+
+O back-end valida permissões em cada endpoint; ocultar a página de cartões e os controlos de bloqueio no React é apenas uma adaptação da interface. O WebSocket entrega estado e eventos a ambos os perfis. A sessão usa um cookie assinado, HttpOnly, SameSite Strict e com validade configurável. O servidor guarda as credenciais de acesso no ambiente de execução, não na tabela de cartões.
+
+Configura `AUTH_SECRET_KEY`, `AUTH_ADMIN_USERNAME`, `AUTH_ADMIN_PASSWORD`, `AUTH_USER_USERNAME` e `AUTH_USER_PASSWORD` no `.env`. A chave deve ter pelo menos 32 caracteres e ser aleatória; por exemplo, pode ser gerada com `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Define `AUTH_COOKIE_SECURE=true` quando a aplicação for servida por HTTPS; mantém `false` apenas em desenvolvimento por HTTP.
 
 ## 7. Persistência e modelo de dados
 
@@ -195,10 +211,10 @@ docker compose up -d --build
 
 O frontend é compilado durante a construção da imagem e copiado para o volume que o Nginx monta como conteúdo estático. Por isso, o contentor `frontend` termina normalmente com o estado `Exited (0)`; o contentor que permanece a servir a página é o `nginx`.
 
-## 9. Limitações e trabalho futuro
+## 9. Segurança, limitações e trabalho futuro
 
-- A aplicação e os endpoints não têm autenticação nem papéis. Como `open` aciona fisicamente o trinco, a aplicação deve permanecer numa rede de confiança até ser implementado controlo de acesso.
-- O Mosquitto está configurado para aceitar ligações anónimas em desenvolvimento. Para uma instalação protegida faltam utilizadores por dispositivo, ACLs por tópico e TLS.
+- As páginas e operações da webapp requerem sessão e o back-end aplica permissões por perfil. Como `open` aciona fisicamente o trinco, usa palavras-passe fortes, define `AUTH_SECRET_KEY` e mantém a aplicação numa rede de confiança.
+- O Mosquitto continua configurado para aceitar ligações anónimas em desenvolvimento. As permissões `admin`/`user` protegem a API web; não impedem um cliente com acesso direto à porta MQTT 1883 de publicar comandos. Para uma instalação protegida faltam utilizadores por dispositivo, ACLs por tópico e TLS ou restrição de rede.
 - O back-end não recebe confirmação explícita de execução dos comandos. O evento registado representa o pedido publicado; uma evolução possível é adicionar um tópico de resposta/ack do dispositivo.
 - O estado `locked` não é enviado pelo firmware atual; a indicação no dashboard não representa necessariamente bloqueios locais temporários.
 - A gestão de cartões no browser ainda não sincroniza credenciais com o ESP32. PINs, UIDs e utilizadores continuam locais ao firmware.

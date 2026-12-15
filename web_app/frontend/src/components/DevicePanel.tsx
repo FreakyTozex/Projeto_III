@@ -19,7 +19,7 @@ function Dial({ open, online }: { open: boolean; online: boolean }) {
   );
 }
 
-export default function DevicePanel() {
+export default function DevicePanel({ isAdmin }: { isAdmin: boolean }) {
   const { data: devices = [], isLoading } = useQuery({ queryKey: ["devices"], queryFn: api.devices });
   const cmd = useMutation({ mutationFn: (v: { id: string; action: "lock" | "unlock" | "open" }) => api.command(v.id, v.action) });
 
@@ -44,12 +44,16 @@ export default function DevicePanel() {
                 <button disabled={!d.online || cmd.isPending} onClick={() => cmd.mutate({ id: d.device_id, action: "open" })}>
                   <DoorOpen size={15} aria-hidden /> Abrir trinco (3 s)
                 </button>
-                <button disabled={!d.online || cmd.isPending} onClick={() => cmd.mutate({ id: d.device_id, action: "lock" })}>
-                  <Lock size={15} aria-hidden /> Bloquear
-                </button>
-                <button className="ghost" disabled={!d.online || cmd.isPending} onClick={() => cmd.mutate({ id: d.device_id, action: "unlock" })}>
-                  <LockOpen size={15} aria-hidden /> Desbloquear
-                </button>
+                {isAdmin && (
+                  <>
+                    <button disabled={!d.online || cmd.isPending} onClick={() => cmd.mutate({ id: d.device_id, action: "lock" })}>
+                      <Lock size={15} aria-hidden /> Bloquear
+                    </button>
+                    <button className="ghost" disabled={!d.online || cmd.isPending} onClick={() => cmd.mutate({ id: d.device_id, action: "unlock" })}>
+                      <LockOpen size={15} aria-hidden /> Desbloquear
+                    </button>
+                  </>
+                )}
               </div>
             </div>
           </li>

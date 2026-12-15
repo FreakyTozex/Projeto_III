@@ -10,6 +10,13 @@ class Settings(BaseSettings):
     mqtt_user: str | None = None
     mqtt_password: str | None = None
     cors_origins: list[str] = ["http://localhost:5173"]
+    auth_secret_key: str = ""
+    auth_admin_username: str = "admin"
+    auth_admin_password: str = ""
+    auth_user_username: str = "user"
+    auth_user_password: str = ""
+    auth_cookie_secure: bool = False
+    auth_session_seconds: int = 28800
 
 
 settings = Settings()
